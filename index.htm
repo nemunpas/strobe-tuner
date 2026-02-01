@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Strobe Tuner - ストロボチューナー</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: #eee;
+            padding: 20px;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.5);
+            font-size: 2rem;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 600px;
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .strobe-display {
+            width: 100%;
+            aspect-ratio: 1;
+            background: #000;
+            border-radius: 50%;
+            position: relative;
+            overflow: hidden;
+            margin-bottom: 30px;
+            box-shadow: 
+                0 0 0 4px #333,
+                0 0 20px rgba(0,0,0,0.8),
+                inset 0 0 100px rgba(0,0,0,0.8);
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .control-group {
+            background: rgba(255, 255, 255, 0.08);
+            padding: 15px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+
+        .control-group.full-width {
+            grid-column: 1 / -1;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #aaa;
+        }
+
+        select, input[type="range"] {
+            width: 100%;
+            padding: 8px;
+            border-radius: 5px;
+            border: none;
+            background: rgba(0, 0, 0, 0.4);
+            color: white;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+            outline: none;
+            padding: 0;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #4fc3f7;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        .value-display {
+            text-align: right;
+            font-size: 0.8rem;
+            color: #4fc3f7;
+            margin-top: 5px;
+        }
+
+        .mode-selector {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .mode-btn {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid rgba(255,255,255,0.2);
+            background: rgba(0,0,0,0.3);
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 0.9rem;
+        }
+
+        .mode-btn:hover {
+            background: rgba(255,255,255,0.1);
+        }
+
+        .mode-btn.active {
+            background: #4fc3f7;
+            border-color: #4fc3f7;
+            color: #000;
+            font-weight: bold;
+        }
+
+        .mode-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .test-tone-controls {
+            display: none;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .test-tone-controls.active {
+            display: grid;
+        }
+
+        .mic-status {
+            text-align: center;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            margin-top: 10px;
+        }
+
+        .mic-status.active {
+            background: rgba(76, 175, 80, 0.2);
+            color: #4caf50;
+        }
+
+        .mic-status.error {
+            background: rgba(244, 67, 54, 0.2);
+            color: #f44336;
+        }
+
+        .mic-status.inactive {
+            background: rgba(255, 255, 255, 0.05);
+            color: #888;
+        }
+
+        .info-display {
+            text-align: center;
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 10px;
+        }
+
+        .frequency {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #4fc3f7;
+            font-family: 'Courier New', monospace;
+        }
+
+        .note-name {
+            font-size: 1.5rem;
+            margin-top: 5px;
+            color: #fff;
+        }
+
+        .cents {
+            font-size: 1rem;
+            color: #aaa;
+            margin-top: 5px;
+        }
+
+        .start-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .start-overlay.hidden {
+            display: none;
+        }
+
+        .start-btn {
+            padding: 20px 40px;
+            font-size: 1.2rem;
+            background: linear-gradient(45deg, #4fc3f7, #29b6f6);
+            border: none;
+            border-radius: 50px;
+            color: white;
+            cursor: pointer;
+            transition: transform 0.2s;
+            font-weight: bold;
+        }
+
+        .start-btn:hover {
+            transform: scale(1.05);
+        }
+
+        .instructions {
+            margin-top: 20px;
+            text-align: center;
+            max-width: 400px;
+            line-height: 1.6;
+            color: #aaa;
+        }
+    </style>
+<base target="_blank">
+</head>
+<body>
+    <div class="start-overlay" id="startOverlay">
+        <h1>🎯 Strobe Tuner</h1>
+        <button class="start-btn" id="startBtn">スタート</button>
+        <div class="instructions">
+            マイク使用時はブラウザの許可が必要です。<br>
+            テスト音モードでは、スピーカーから参照音を出して動作確認できます。
+        </div>
+    </div>
+
+    <h1>🎯 Strobe Tuner</h1>
+    
+    <div class="container">
+        <div class="mode-selector">
+            <button class="mode-btn active" id="testModeBtn">テスト音モード</button>
+            <button class="mode-btn" id="micModeBtn">マイクモード</button>
+        </div>
+
+        <div class="strobe-display">
+            <canvas id="strobeCanvas"></canvas>
+        </div>
+
+        <div class="info-display">
+            <div class="frequency" id="freqDisplay">440.0 Hz</div>
+            <div class="note-name" id="noteDisplay">A4</div>
+            <div class="cents" id="centsDisplay">0.0 cents</div>
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label>基準周波数 (Reference)</label>
+                <select id="refFreq">
+                    <option value="440" selected>A4 = 440Hz</option>
+                    <option value="442">A4 = 442Hz</option>
+                    <option value="432">A4 = 432Hz</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label>縞の数 (Bands)</label>
+                <select id="bandCount">
+                    <option value="8">8 bands</option>
+                    <option value="12" selected>12 bands</option>
+                    <option value="16">16 bands</option>
+                    <option value="24">24 bands</option>
+                </select>
+            </div>
+
+            <div class="control-group full-width test-tone-controls active" id="testControls">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div>
+                        <label>テスト音周波数</label>
+                        <input type="range" id="testFreq" min="80" max="1000" value="440" step="1">
+                        <div class="value-display" id="testFreqValue">440 Hz</div>
+                    </div>
+                    
+                    <div>
+                        <label>音量</label>
+                        <input type="range" id="testVolume" min="0" max="100" value="50">
+                        <div class="value-display" id="volumeValue">50%</div>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 10px; text-align: center;">
+                    <button id="playTestBtn" style="padding: 10px 20px; background: #4fc3f7; border: none; border-radius: 5px; color: #000; font-weight: bold; cursor: pointer;">テスト音再生</button>
+                </div>
+            </div>
+
+            <div class="control-group full-width" id="micControls" style="display: none;">
+                <div class="mic-status inactive" id="micStatus">
+                    マイク未接続
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Audio Context
+        let audioContext;
+        let analyser;
+        let microphone;
+        let testOscillator;
+        let testGain;
+        
+        // Canvas
+        const canvas = document.getElementById('strobeCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // State
+        let currentMode = 'test'; // 'test' or 'mic'
+        let detectedFreq = 440;
+        let targetFreq = 440;
+        let rotationPhase = 0;
+        let isPlaying = false;
+        
+        // DOM Elements
+        const startOverlay = document.getElementById('startOverlay');
+        const startBtn = document.getElementById('startBtn');
+        const testModeBtn = document.getElementById('testModeBtn');
+        const micModeBtn = document.getElementById('micModeBtn');
+        const testControls = document.getElementById('testControls');
+        const micControls = document.getElementById('micControls');
+        const micStatus = document.getElementById('micStatus');
+        const playTestBtn = document.getElementById('playTestBtn');
+        
+        // Initialize
+        startBtn.addEventListener('click', async () => {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            startOverlay.classList.add('hidden');
+            resizeCanvas();
+            requestAnimationFrame(animate);
+        });
+        
+        // Mode switching
+        testModeBtn.addEventListener('click', () => setMode('test'));
+        micModeBtn.addEventListener('click', () => setMode('mic'));
+        
+        function setMode(mode) {
+            currentMode = mode;
+            
+            if (mode === 'test') {
+                testModeBtn.classList.add('active');
+                micModeBtn.classList.remove('active');
+                testControls.classList.add('active');
+                micControls.style.display = 'none';
+                stopMicrophone();
+            } else {
+                testModeBtn.classList.remove('active');
+                micModeBtn.classList.add('active');
+                testControls.classList.remove('active');
+                micControls.style.display = 'block';
+                stopTestTone();
+                startMicrophone();
+            }
+        }
+        
+        // Test tone controls
+        const testFreqSlider = document.getElementById('testFreq');
+        const testFreqValue = document.getElementById('testFreqValue');
+        const testVolumeSlider = document.getElementById('testVolume');
+        const volumeValue = document.getElementById('volumeValue');
+        
+        testFreqSlider.addEventListener('input', (e) => {
+            const freq = parseFloat(e.target.value);
+            testFreqValue.textContent = freq + ' Hz';
+            if (testOscillator) {
+                testOscillator.frequency.setValueAtTime(freq, audioContext.currentTime);
+            }
+            detectedFreq = freq;
+            updateDisplay();
+        });
+        
+        testVolumeSlider.addEventListener('input', (e) => {
+            const vol = parseFloat(e.target.value);
+            volumeValue.textContent = vol + '%';
+            if (testGain) {
+                testGain.gain.setValueAtTime(vol / 100, audioContext.currentTime);
+            }
+        });
+        
+        playTestBtn.addEventListener('click', () => {
+            if (isPlaying && currentMode === 'test') {
+                stopTestTone();
+                playTestBtn.textContent = 'テスト音再生';
+            } else {
+                playTestTone();
+                playTestBtn.textContent = '停止';
+            }
+        });
+        
+        function playTestTone() {
+            if (!audioContext) return;
+            
+            stopTestTone();
+            
+            testOscillator = audioContext.createOscillator();
+            testGain = audioContext.createGain();
+            
+            testOscillator.type = 'sine';
+            testOscillator.frequency.setValueAtTime(parseFloat(testFreqSlider.value), audioContext.currentTime);
+            
+            testGain.gain.setValueAtTime(parseFloat(testVolumeSlider.value) / 100, audioContext.currentTime);
+            
+            testOscillator.connect(testGain);
+            testGain.connect(audioContext.destination);
+            
+            testOscillator.start();
+            isPlaying = true;
+            detectedFreq = parseFloat(testFreqSlider.value);
+        }
+        
+        function stopTestTone() {
+            if (testOscillator) {
+                testOscillator.stop();
+                testOscillator.disconnect();
+                testOscillator = null;
+            }
+            if (testGain) {
+                testGain.disconnect();
+                testGain = null;
+            }
+            isPlaying = false;
+        }
+        
+        // Microphone handling
+        async function startMicrophone() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                microphone = audioContext.createMediaStreamSource(stream);
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 2048;
+                microphone.connect(analyser);
+                
+                micStatus.textContent = 'マイク接続中 - 音を出してください';
+                micStatus.className = 'mic-status active';
+                
+                detectPitch();
+            } catch (err) {
+                micStatus.textContent = 'マイク接続エラー: ' + err.message;
+                micStatus.className = 'mic-status error';
+            }
+        }
+        
+        function stopMicrophone() {
+            if (microphone) {
+                microphone.disconnect();
+                microphone = null;
+            }
+            if (analyser) {
+                analyser.disconnect();
+                analyser = null;
+            }
+        }
+        
+        // Pitch detection using autocorrelation
+        function detectPitch() {
+            if (currentMode !== 'mic' || !analyser) return;
+            
+            const buffer = new Float32Array(analyser.fftSize);
+            analyser.getFloatTimeDomainData(buffer);
+            
+            const freq = autoCorrelate(buffer, audioContext.sampleRate);
+            if (freq !== -1) {
+                detectedFreq = freq;
+                updateDisplay();
+            }
+            
+            requestAnimationFrame(detectPitch);
+        }
+        
+        function autoCorrelate(buffer, sampleRate) {
+            let SIZE = buffer.length;
+            let rms = 0;
+            
+            for (let i = 0; i < SIZE; i++) {
+                const val = buffer[i];
+                rms += val * val;
+            }
+            rms = Math.sqrt(rms / SIZE);
+            
+            if (rms < 0.01) return -1;
+            
+            let r1 = 0, r2 = SIZE - 1, thres = 0.2;
+            for (let i = 0; i < SIZE / 2; i++) {
+                if (Math.abs(buffer[i]) < thres) { r1 = i; break; }
+            }
+            for (let i = 1; i < SIZE / 2; i++) {
+                if (Math.abs(buffer[SIZE - i]) < thres) { r2 = SIZE - i; break; }
+            }
+            
+            buffer = buffer.slice(r1, r2);
+            SIZE = buffer.length;
+            
+            let c = new Array(SIZE).fill(0);
+            for (let i = 0; i < SIZE; i++) {
+                for (let j = 0; j < SIZE - i; j++) {
+                    c[i] = c[i] + buffer[j] * buffer[j + i];
+                }
+            }
+            
+            let d = 0; while (c[d] > c[d + 1]) d++;
+            let maxval = -1, maxpos = -1;
+            for (let i = d; i < SIZE; i++) {
+                if (c[i] > maxval) {
+                    maxval = c[i];
+                    maxpos = i;
+                }
+            }
+            let T0 = maxpos;
+            
+            let x1 = c[T0 - 1], x2 = c[T0], x3 = c[T0 + 1];
+            let a = (x1 + x3 - 2 * x2) / 2;
+            let b = (x3 - x1) / 2;
+            if (a) T0 = T0 - b / (2 * a);
+            
+            return sampleRate / T0;
+        }
+        
+        // Display update
+        function updateDisplay() {
+            document.getElementById('freqDisplay').textContent = detectedFreq.toFixed(1) + ' Hz';
+            
+            const noteData = frequencyToNote(detectedFreq);
+            document.getElementById('noteDisplay').textContent = noteData.note;
+            
+            const refFreq = parseFloat(document.getElementById('refFreq').value);
+            const targetFreq = noteData.freq * (refFreq / 440);
+            const cents = 1200 * Math.log2(detectedFreq / targetFreq);
+            document.getElementById('centsDisplay').textContent = (cents > 0 ? '+' : '') + cents.toFixed(1) + ' cents';
+        }
+        
+        function frequencyToNote(freq) {
+            const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+            const A4 = 440;
+            const C0 = A4 * Math.pow(2, -4.75);
+            
+            if (freq > 0) {
+                const h = 12 * Math.log2(freq / C0);
+                const octave = Math.floor(h / 12);
+                const n = Math.floor(h % 12);
+                const noteFreq = C0 * Math.pow(2, (octave * 12 + n) / 12);
+                return { note: notes[n] + octave, freq: noteFreq };
+            }
+            return { note: '--', freq: 440 };
+        }
+        
+        // Canvas animation
+        function resizeCanvas() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+        }
+        
+        window.addEventListener('resize', resizeCanvas);
+        
+        function animate() {
+            const width = canvas.width;
+            const height = canvas.height;
+            const centerX = width / 2;
+            const centerY = height / 2;
+            const maxRadius = Math.min(width, height) / 2 - 10;
+            
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, width, height);
+            
+            const refFreq = parseFloat(document.getElementById('refFreq').value);
+            const bandCount = parseInt(document.getElementById('bandCount').value);
+            
+            // Calculate rotation speed based on frequency difference
+            // If detectedFreq == refFreq, rotation = 0 (strobe stops)
+            const freqDiff = detectedFreq - targetFreq;
+            const rotationSpeed = freqDiff * 0.1; // Scale factor
+            
+            rotationPhase += rotationSpeed * 0.05;
+            
+            // Draw strobe pattern
+            // Outer ring: Reference frequency (fixed pattern, rotating based on phase)
+            // Inner ring: Input frequency (rotating based on detected frequency)
+            
+            // Outer ring (Reference - 440Hz based)
+            drawStrobeRing(centerX, centerY, maxRadius * 0.9, maxRadius, bandCount, rotationPhase, '#fff');
+            
+            // Inner ring (Input frequency)
+            const inputPhase = rotationPhase + (Math.log2(detectedFreq / refFreq) * bandCount * Math.PI);
+            drawStrobeRing(centerX, centerY, maxRadius * 0.5, maxRadius * 0.85, bandCount, inputPhase, '#4fc3f7');
+            
+            // Center info
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, maxRadius * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+            
+            requestAnimationFrame(animate);
+        }
+        
+        function drawStrobeRing(cx, cy, innerR, outerR, bands, phase, color) {
+            const angleStep = (Math.PI * 2) / (bands * 2);
+            
+            for (let i = 0; i < bands * 2; i++) {
+                const angle = i * angleStep + phase;
+                const isWhite = i % 2 === 0;
+                
+                ctx.beginPath();
+                ctx.arc(cx, cy, outerR, angle, angle + angleStep);
+                ctx.arc(cx, cy, innerR, angle + angleStep, angle, true);
+                ctx.closePath();
+                
+                ctx.fillStyle = isWhite ? color : '#000';
+                ctx.fill();
+            }
+        }
+        
+        // Update target frequency when reference changes
+        document.getElementById('refFreq').addEventListener('change', (e) => {
+            targetFreq = parseFloat(e.target.value);
+        });
+    </script>
+</body>
+</html>
